@@ -7,6 +7,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 ### Added
 
 - `lint` checks every prompt file and reports all problems, each with its file and, where there is one, its line: malformed or unreadable files, placeholders missing from `variables`, and variables the text never uses.
+- `new NAME` creates a prompt file from a template and prints its path. It creates the prompt directory if needed, but not its parents, and never replaces an existing file.
 
 ## [0.1.0]
 

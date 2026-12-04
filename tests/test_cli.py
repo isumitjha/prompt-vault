@@ -344,3 +344,41 @@ def test_lint_without_a_directory_exits_two(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("PROMPT_VAULT_DIR", raising=False)
     assert main(["lint"]) == 2
     assert "prompts is not a directory" in capsys.readouterr().err
+
+
+def test_new_creates_a_valid_prompt_and_prints_its_path(vault, capsys):
+    assert main(["new", "summarize_incident-report"]) == 0
+    assert capsys.readouterr().out == "prompts/summarize_incident-report.md\n"
+    assert (vault / "summarize_incident-report.md").read_text() == (
+        "---\ntitle: Summarize incident report\ntags:\nvariables:\n---\nWrite the prompt here.\n"
+    )
+    assert main(["lint"]) == 0
+    assert main(["render", "summarize_incident-report"]) == 0
+
+
+def test_new_creates_the_directory_but_not_its_parents(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PROMPT_VAULT_DIR", "team/prompts")
+    assert main(["new", "first"]) == 2
+    assert "cannot create team/prompts: No such file or directory" in capsys.readouterr().err
+    assert not (tmp_path / "team").exists()
+    (tmp_path / "team").mkdir()
+    assert main(["new", "first"]) == 0
+    assert (tmp_path / "team" / "prompts" / "first.md").is_file()
+
+
+def test_new_never_overwrites_files_or_follows_links(vault, capsys):
+    assert main(["new", "code-review"]) == 2
+    assert "cannot create prompts/code-review.md: File exists" in capsys.readouterr().err
+    assert (vault / "code-review.md").read_text() == PROMPTS["code-review"]
+    (vault / "dangling.md").symlink_to(vault.parent / "elsewhere.md")
+    assert main(["new", "dangling"]) == 2
+    assert not (vault.parent / "elsewhere.md").exists()
+
+
+def test_new_only_accepts_plain_names(vault, capsys):
+    before = sorted(vault.parent.rglob("*"))
+    for name in ("../outside", str(vault.parent / "outside"), "a/b", ".hidden", "x.md", "", "é"):
+        assert main(["new", name]) == 2
+        assert f"invalid prompt name {name!r}" in capsys.readouterr().err
+    assert sorted(vault.parent.rglob("*")) == before

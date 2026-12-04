@@ -12,6 +12,8 @@ from pathlib import Path
 KEYS = ("title", "tags", "variables")
 LIST_ITEM = {"tags": re.compile(r"[\w-]+"), "variables": re.compile(r"[A-Za-z_][A-Za-z0-9_]*")}
 PLACEHOLDER = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
+NEW_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+TEMPLATE = "---\ntitle: {title}\ntags:\nvariables:\n---\nWrite the prompt here.\n"
 
 
 class PromptError(Exception):
@@ -101,6 +103,21 @@ def library(directory: Path) -> dict[str, Path]:
     return dict(sorted(paths.items()))
 
 
+def create(directory: Path, name: str) -> Path:
+    """Write a new prompt file from the template. Existing files and links are never replaced."""
+    if not NEW_NAME.fullmatch(name):
+        raise PromptError(f"invalid prompt name {name!r}: use letters, digits, '-' and '_'")
+    path = directory / f"{name}.md"
+    title = name.replace("-", " ").replace("_", " ")
+    try:
+        directory.mkdir(exist_ok=True)
+        with path.open("x", encoding="utf-8") as file:
+            file.write(TEMPLATE.format(title=title[0].upper() + title[1:]))
+    except OSError as exc:
+        raise PromptError(f"cannot create {exc.filename}: {exc.strerror}") from None
+    return path
+
+
 def render(prompt: Prompt, pairs: list[str]) -> str:
     """Replace each {{variable}} in one pass. Values are inserted as is, never expanded again."""
     values: dict[str, str] = {}
@@ -155,6 +172,9 @@ def table(prompts: list[Prompt]) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.command == "new":
+        print(create(args.dir, args.name))
+        return 0
     paths = library(args.dir)
     if args.command == "lint":
         problems = [problem for path in paths.values() for problem in lint(path)]
@@ -212,6 +232,9 @@ def main(argv: list[str] | None = None) -> int:
     render_parser.add_argument("name", metavar="NAME")
     render_parser.add_argument("values", nargs="*", metavar="VARIABLE=VALUE")
     commands.add_parser("lint", help="check every prompt file and report all problems")
+    commands.add_parser("new", help="create a prompt file from a template").add_argument(
+        "name", metavar="NAME"
+    )
     args = parser.parse_args(argv)
     try:
         return run(args)
