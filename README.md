@@ -52,6 +52,21 @@ Files and their names must be UTF-8; a byte order mark and Windows line endings 
 
 ## Usage
 
+`new` starts a prompt from a template and prints the new file's path, so you can open it in your editor straight away. Names use ASCII letters, digits, `-` and `_`, and an existing file is never replaced. The prompt directory is created if it is missing, but its parent must exist, so a mistyped `--dir` fails instead of creating directories:
+
+```console
+$ prompt-vault new summarize-incident
+prompts/summarize-incident.md
+$ cat prompts/summarize-incident.md
+---
+title: Summarize incident
+tags:
+variables:
+---
+Write the prompt here.
+$ "$EDITOR" "$(prompt-vault new commit-message)"
+```
+
 `list` prints every prompt's name, title and tags. `--tag` keeps the prompts with that tag, ignoring case:
 
 ```console
@@ -126,7 +141,7 @@ $ echo $?
 | --------- | ------- |
 | 0 | Success |
 | 1 | `list` or `search` found no prompts, or `lint` found problems |
-| 2 | Invalid arguments, a prompt directory or file that cannot be read, an unknown or malformed prompt, or a missing or unknown variable |
+| 2 | Invalid arguments, a prompt directory or file that cannot be read, an unknown or malformed prompt, a missing or unknown variable, or a file `new` cannot create |
 
 ## Working with git
 
@@ -147,7 +162,8 @@ export PROMPT_VAULT_DIR=~/src/team-prompts/prompts
 - Everything stays on your machine. There are no network requests and no telemetry.
 - Prompt files are read and printed, never executed. Rendering is plain text substitution; nothing in a prompt or a value is evaluated.
 - `show` and `render` print the prompt text exactly as it is stored, including any terminal escape codes, so open a prompt from a source you do not trust in an editor first. File names and titles are shown with control characters replaced by `?` in `list`, `search`, `lint` and error messages.
-- Prompt names are looked up among the files in the prompt directory and never used as paths, so `../` or an absolute path cannot reach other files. Symbolic links, named pipes and anything else that is not a regular file are refused.
+- `new` is the only command that writes. It creates the prompt directory if needed, but not its parents, and never replaces an existing file.
+- Prompt names are looked up among the files in the prompt directory, and `new` accepts only plain names, so `../` or an absolute path cannot reach other files. Symbolic links, named pipes and anything else that is not a regular file are refused.
 - Prompts are meant to be committed and shared. Do not put secrets, tokens or personal data in them: they stay in the git history even after you delete them.
 
 ## Development
@@ -162,7 +178,6 @@ Tests work on prompt files in temporary directories. See [CONTRIBUTING.md](CONTR
 
 ## Roadmap
 
-- `new NAME` to start a prompt file from a template
 - Export the whole library as JSON for other tools
 
 ## License
