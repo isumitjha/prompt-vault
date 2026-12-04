@@ -137,6 +137,30 @@ $ echo $?
 1
 ```
 
+`export` prints the whole library as a JSON array, sorted by name, for scripts and other tools. The body is the prompt text without the front matter, with placeholders left in place. If any file is malformed or cannot be read, nothing is printed and the exit code is 2.
+
+```console
+$ prompt-vault export
+[
+  {
+    "name": "code-review",
+    "title": "Review a pull request",
+    "tags": [
+      "code",
+      "review"
+    ],
+    "variables": [
+      "language",
+      "diff"
+    ],
+    "body": "You are reviewing a pull request written in {{language}}.\n\nList real problems first (bugs, missing tests, unclear names), then smaller suggestions.\nQuote the lines you mean. If the change looks good, say so in one sentence.\n\n{{diff}}"
+  },
+  ...
+]
+$ prompt-vault export | jq -r '.[] | select(.tags | index("review")) | .name'
+code-review
+```
+
 | Exit code | Meaning |
 | --------- | ------- |
 | 0 | Success |
@@ -175,10 +199,6 @@ uv run pytest
 ```
 
 Tests work on prompt files in temporary directories. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
-
-## Roadmap
-
-- Export the whole library as JSON for other tools
 
 ## License
 

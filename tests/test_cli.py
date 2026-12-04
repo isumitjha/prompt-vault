@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -255,7 +256,7 @@ def test_hidden_files_are_skipped_and_links_are_refused(vault, capsys):
 
 
 @pytest.mark.parametrize(
-    "command", [["list"], ["search", "review"], ["show", "code-review"], ["lint"]]
+    "command", [["list"], ["search", "review"], ["show", "code-review"], ["lint"], ["export"]]
 )
 def test_unreadable_directory_exits_two(vault, capsys, command):
     vault.chmod(0)
@@ -270,7 +271,7 @@ def test_unreadable_directory_exits_two(vault, capsys, command):
 
 def test_named_pipes_are_refused_without_reading_them(vault, capsys):
     os.mkfifo(vault / "pipe.md")
-    for command in (["list"], ["show", "pipe"]):
+    for command in (["list"], ["show", "pipe"], ["export"]):
         assert main(command) == 2
         assert capsys.readouterr().err == "prompt-vault: prompts/pipe.md is not a regular file\n"
 
@@ -279,7 +280,7 @@ def test_file_names_that_are_not_utf8_are_refused(vault, monkeypatch, capsys):
     # On Linux such a name arrives with surrogate escapes; macOS cannot create one at all.
     name = os.fsdecode(b"caf\xe9")
     monkeypatch.setattr(Path, "iterdir", lambda self: iter([self / f"{name}.md"]))
-    for command in (["list"], ["show", name]):
+    for command in (["list"], ["show", name], ["export"]):
         assert main(command) == 2
         assert capsys.readouterr().err == (
             "prompt-vault: prompts/caf\ufffd.md is not a valid UTF-8 file name\n"
@@ -382,3 +383,47 @@ def test_new_only_accepts_plain_names(vault, capsys):
         assert main(["new", name]) == 2
         assert f"invalid prompt name {name!r}" in capsys.readouterr().err
     assert sorted(vault.parent.rglob("*")) == before
+
+
+def test_export_prints_every_prompt_as_json(vault, capsys):
+    assert main(["export"]) == 0
+    exported = json.loads(capsys.readouterr().out)
+    assert [prompt["name"] for prompt in exported] == list(PROMPTS)
+    assert exported[2] == {
+        "name": "release-notes",
+        "title": "Draft release notes",
+        "tags": ["release", "writing"],
+        "variables": ["version", "changes"],
+        "body": "Write release notes for version {{version}} from the changes below.\n\n"
+        "Changes:\n{{changes}}",
+    }
+
+
+def test_export_keeps_text_readable_and_stable(vault, capsys):
+    (vault / "café.md").write_text("---\ntitle: Résumé\n---\nDéjà vu\n")
+    assert main(["export"]) == 0
+    first = capsys.readouterr().out
+    assert '"title": "Résumé"' in first
+    assert main(["export"]) == 0
+    assert capsys.readouterr().out == first
+
+
+def test_export_of_an_empty_library_is_an_empty_list(tmp_path, capsys):
+    assert main(["--dir", str(tmp_path), "export"]) == 0
+    assert capsys.readouterr().out == "[]\n"
+
+
+def test_export_fails_on_a_malformed_file_without_partial_output(vault, capsys):
+    (vault / "broken.md").write_text("---\ntitle: Broken\n")
+    assert main(["export"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "prompts/broken.md:1: the front matter is not closed with '---'" in captured.err
+
+
+def test_export_escapes_control_characters(vault, capsys):
+    (vault / "title.md").write_text("---\ntitle: \x1b]0;Owned\x07\n---\n")
+    assert main(["export"]) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out
+    assert json.loads(out)[-1]["title"] == "\x1b]0;Owned\x07"
