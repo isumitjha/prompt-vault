@@ -123,6 +123,29 @@ def render(prompt: Prompt, pairs: list[str]) -> str:
     return PLACEHOLDER.sub(lambda match: values[match[1]], prompt.body)
 
 
+def lint(path: Path) -> list[str]:
+    """Every problem in one prompt file, prefixed with its path and, if it has one, its line."""
+    try:
+        text = read(path)
+        prompt = parse(path, text)
+    except PromptError as exc:
+        return [str(exc)]
+    lines = text.split("\n")
+    end = lines.index("---", 1)
+    first_use: dict[str, int] = {}
+    for number, line in enumerate(lines[end + 1 :], end + 2):
+        for name in PLACEHOLDER.findall(line):
+            first_use.setdefault(name, number)
+    problems = []
+    if unused := [name for name in prompt.variables if name not in first_use]:
+        declared_at = next(n for n, line in enumerate(lines, 1) if line.startswith("variables:"))
+        problems += [f"{path}:{declared_at}: variable {name} is never used" for name in unused]
+    for name, number in first_use.items():
+        if name not in prompt.variables:
+            problems.append(f"{path}:{number}: {{{{{name}}}}} is not listed in variables")
+    return problems
+
+
 def table(prompts: list[Prompt]) -> None:
     name_width = max((len(p.name) for p in prompts), default=0)
     title_width = max((len(p.title) for p in prompts), default=0)
@@ -133,6 +156,13 @@ def table(prompts: list[Prompt]) -> None:
 
 def run(args: argparse.Namespace) -> int:
     paths = library(args.dir)
+    if args.command == "lint":
+        problems = [problem for path in paths.values() for problem in lint(path)]
+        for problem in problems:
+            print(printable(problem))
+        if not problems:
+            print(f"{len(paths)} prompts, no problems")
+        return 1 if problems else 0
     if args.command in ("list", "search"):
         prompts = [parse(path, read(path)) for path in paths.values()]
         if args.command == "list":
@@ -159,7 +189,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="prompt-vault",
         description="List, search and fill in prompts kept as Markdown files in a directory.",
-        epilog="Exit status: 0 on success, 1 when list or search find nothing, 2 on errors.",
+        epilog="Exit status: 0 on success, 1 when list or search find nothing or lint finds"
+        " problems, 2 on errors.",
     )
     parser.add_argument(
         "--dir",
@@ -180,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     render_parser.add_argument("name", metavar="NAME")
     render_parser.add_argument("values", nargs="*", metavar="VARIABLE=VALUE")
+    commands.add_parser("lint", help="check every prompt file and report all problems")
     args = parser.parse_args(argv)
     try:
         return run(args)

@@ -48,7 +48,7 @@ $ prompt-vault list
 prompt-vault: prompts/release-notes.md:3: expected 'title:', 'tags:', 'variables:' or '---'
 ```
 
-Files and their names must be UTF-8; a byte order mark and Windows line endings are fine. Files whose names start with `.` are ignored.
+Files and their names must be UTF-8; a byte order mark and Windows line endings are fine. Files whose names start with `.` are ignored. `prompt-vault lint` checks every file at once.
 
 ## Usage
 
@@ -111,15 +111,32 @@ prompt-vault: code-review has no variable tone (it takes: language, diff)
 
 Values are inserted exactly as given, in a single pass: a value that itself contains `{{diff}}` is not expanded again. To copy the result, pipe it to your clipboard tool, such as `pbcopy` on macOS or `wl-copy` on Linux.
 
+`lint` checks every prompt file and reports all problems, not just the first: anything the other commands would reject, placeholders that are not listed in `variables`, and variables the text never uses.
+
+```console
+$ prompt-vault lint
+prompts/code-review.md:4: variable tone is never used
+prompts/explain-error.md:4: variable error is never used
+prompts/explain-error.md:9: {{eror}} is not listed in variables
+$ echo $?
+1
+```
+
 | Exit code | Meaning |
 | --------- | ------- |
 | 0 | Success |
-| 1 | `list` or `search` found no prompts |
+| 1 | `list` or `search` found no prompts, or `lint` found problems |
 | 2 | Invalid arguments, a prompt directory or file that cannot be read, an unknown or malformed prompt, or a missing or unknown variable |
 
 ## Working with git
 
-Keep the prompt directory in the repository it serves, or give the team a repository of its own. A change to a prompt then goes through the same review as code, `git log -p prompts/code-review.md` shows how it evolved, and the one-key-per-line format keeps diffs small. To use a shared library from anywhere, point the environment variable at a checkout of it:
+Keep the prompt directory in the repository it serves, or give the team a repository of its own. A change to a prompt then goes through the same review as code, `git log -p prompts/code-review.md` shows how it evolved, and the one-key-per-line format keeps diffs small. Run `lint` in CI so a broken prompt never reaches the main branch. `lint` is new in 0.2.0, so pin that release or a later one:
+
+```yaml
+- run: uvx --from git+https://github.com/isumitjha/prompt-vault@v0.2.0 prompt-vault lint
+```
+
+To use a shared library from anywhere, point the environment variable at a checkout of it:
 
 ```sh
 export PROMPT_VAULT_DIR=~/src/team-prompts/prompts
@@ -129,7 +146,7 @@ export PROMPT_VAULT_DIR=~/src/team-prompts/prompts
 
 - Everything stays on your machine. There are no network requests and no telemetry.
 - Prompt files are read and printed, never executed. Rendering is plain text substitution; nothing in a prompt or a value is evaluated.
-- `show` and `render` print the prompt text exactly as it is stored, including any terminal escape codes, so open a prompt from a source you do not trust in an editor first. File names and titles are shown with control characters replaced by `?` in `list`, `search` and error messages.
+- `show` and `render` print the prompt text exactly as it is stored, including any terminal escape codes, so open a prompt from a source you do not trust in an editor first. File names and titles are shown with control characters replaced by `?` in `list`, `search`, `lint` and error messages.
 - Prompt names are looked up among the files in the prompt directory and never used as paths, so `../` or an absolute path cannot reach other files. Symbolic links, named pipes and anything else that is not a regular file are refused.
 - Prompts are meant to be committed and shared. Do not put secrets, tokens or personal data in them: they stay in the git history even after you delete them.
 
@@ -145,7 +162,6 @@ Tests work on prompt files in temporary directories. See [CONTRIBUTING.md](CONTR
 
 ## Roadmap
 
-- `lint` to check every prompt file at once, including variables that are declared but unused
 - `new NAME` to start a prompt file from a template
 - Export the whole library as JSON for other tools
 

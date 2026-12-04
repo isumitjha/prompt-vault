@@ -254,7 +254,9 @@ def test_hidden_files_are_skipped_and_links_are_refused(vault, capsys):
     assert "prompts/linked.md is a symbolic link" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", [["list"], ["search", "review"], ["show", "code-review"]])
+@pytest.mark.parametrize(
+    "command", [["list"], ["search", "review"], ["show", "code-review"], ["lint"]]
+)
 def test_unreadable_directory_exits_two(vault, capsys, command):
     vault.chmod(0)
     try:
@@ -293,3 +295,52 @@ def test_names_titles_and_errors_are_printed_without_control_characters(vault, c
     assert capsys.readouterr().err == (
         "prompt-vault: prompts/red?[31m.md:1: the front matter is not closed with '---'\n"
     )
+
+
+def test_lint_passes_a_clean_library(vault, capsys):
+    assert main(["lint"]) == 0
+    assert capsys.readouterr().out == "3 prompts, no problems\n"
+
+
+def test_lint_reports_every_problem_in_one_run(vault, capsys):
+    typo = (
+        "---\ntitle: Typo\nvariables: language, tone\n---\n\nIn {{langauge}}.\n{{langauge}} {{x}}\n"
+    )
+    (vault / "typo.md").write_text(typo)
+    (vault / "broken.md").write_text("---\ntitle: Broken\nauthor: someone\n---\n")
+    (vault / "latin.md").write_bytes("---\ntitle: Café\n---\n".encode("latin-1"))
+    os.mkfifo(vault / "pipe.md")
+    (vault / "red\x1b[31m.md").write_text("---\ntitle: Unclosed\n")
+    assert main(["lint"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "prompts/broken.md:3: expected 'title:', 'tags:', 'variables:' or '---'",
+        "prompts/latin.md is not UTF-8 text",
+        "prompts/pipe.md is not a regular file",
+        "prompts/red?[31m.md:1: the front matter is not closed with '---'",
+        "prompts/typo.md:3: variable language is never used",
+        "prompts/typo.md:3: variable tone is never used",
+        "prompts/typo.md:6: {{langauge}} is not listed in variables",
+        "prompts/typo.md:7: {{x}} is not listed in variables",
+    ]
+
+
+def test_lint_reports_file_names_that_are_not_utf8(vault, monkeypatch, capsys):
+    name = os.fsdecode(b"caf\xe9.md")
+    monkeypatch.setattr(Path, "iterdir", lambda self: iter([self / name, self / "code-review.md"]))
+    assert main(["lint"]) == 1
+    assert capsys.readouterr().out == "prompts/caf\ufffd.md is not a valid UTF-8 file name\n"
+
+
+def test_lint_ignores_placeholders_in_the_front_matter(vault, capsys):
+    (vault / "title.md").write_text("---\ntitle: About {{x}}\nvariables: x\n---\n{{x}}\n")
+    assert main(["lint"]) == 0
+    capsys.readouterr()
+    (vault / "title.md").write_text("---\ntitle: About {{x}}\n---\nNo placeholders\n")
+    assert main(["lint"]) == 0
+
+
+def test_lint_without_a_directory_exits_two(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PROMPT_VAULT_DIR", raising=False)
+    assert main(["lint"]) == 2
+    assert "prompts is not a directory" in capsys.readouterr().err
