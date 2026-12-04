@@ -1,11 +1,12 @@
 """Keep prompts as Markdown files in a directory, then list, search and fill them in."""
 
 import argparse
+import json
 import os
 import re
 import stat
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from importlib.metadata import version
 from pathlib import Path
 
@@ -183,6 +184,10 @@ def run(args: argparse.Namespace) -> int:
         if not problems:
             print(f"{len(paths)} prompts, no problems")
         return 1 if problems else 0
+    if args.command == "export":
+        prompts = [asdict(parse(path, read(path))) for path in paths.values()]
+        print(json.dumps(prompts, indent=2, ensure_ascii=False))
+        return 0
     if args.command in ("list", "search"):
         prompts = [parse(path, read(path)) for path in paths.values()]
         if args.command == "list":
@@ -235,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("new", help="create a prompt file from a template").add_argument(
         "name", metavar="NAME"
     )
+    commands.add_parser("export", help="print every prompt as JSON")
     args = parser.parse_args(argv)
     try:
         return run(args)
