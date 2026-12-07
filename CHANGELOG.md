@@ -4,6 +4,8 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.0]
+
 ### Added
 
 - `lint` checks every prompt file and reports all problems, each with its file and, where there is one, its line: malformed or unreadable files, placeholders missing from `variables`, and variables the text never uses.
